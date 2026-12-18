@@ -944,3 +944,55 @@ tbody tr.scratched { opacity: 0.45; text-decoration: line-through; }
   color: var(--gold) !important;
   background: var(--gold-dim) !important;
 }
+
+
+/* Forgot Password UI */
+.auth-success {
+  background: var(--emerald-dim);
+  border: 1px solid var(--emerald);
+  color: #a7f3d0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 0.83rem;
+  margin-bottom: 14px;
+}
+
+.auth-link-btn {
+  background: transparent;
+  border: none;
+  color: var(--emerald);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px;
+  text-align: center;
+  margin-top: 2px;
+}
+
+.auth-link-btn:hover {
+  text-decoration: underline;
+}
+
+.forgot-mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.forgot-mode-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 7px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forgot-mode-btn.active {
+  background: var(--gold-dim);
+  border-color: var(--gold);
+  color: var(--gold);
+}

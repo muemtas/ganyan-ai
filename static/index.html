@@ -29,6 +29,7 @@
       </div>
 
       <div id="authErrorBox" class="auth-error hidden"></div>
+      <div id="authSuccessBox" class="auth-success hidden"></div>
 
       <!-- Login Form -->
       <form id="loginForm" class="auth-form">
@@ -41,6 +42,7 @@
           <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
         </label>
         <button type="submit" id="btnLoginSubmit" class="btn btn-primary auth-submit">Giriş Yap</button>
+        <button type="button" id="btnOpenForgot" class="auth-link-btn">Şifremi Unuttum?</button>
       </form>
 
       <!-- Register Form -->
@@ -61,8 +63,61 @@
           <span>Şifre (En az 6 karakter)</span>
           <input type="password" id="regPassword" placeholder="En az 6 karakter" required autocomplete="new-password" />
         </label>
+        <label>
+          <span>Şifre Kurtarma Kelimesi <span class="muted">(Şifremi Unuttum için)</span></span>
+          <input type="text" id="regRecoveryAnswer" placeholder="Örn: İlk okulunuz veya favori atınız" required />
+        </label>
         <button type="submit" id="btnRegisterSubmit" class="btn btn-primary auth-submit">Hesap Oluştur ve Başla</button>
       </form>
+
+      <!-- Forgot Password Section -->
+      <div id="forgotSection" class="auth-form hidden">
+        <div class="forgot-mode-tabs">
+          <button type="button" id="forgotModeRecoveryBtn" class="forgot-mode-btn active">🔑 Kurtarma Kelimesi</button>
+          <button type="button" id="forgotModeEmailBtn" class="forgot-mode-btn">📧 E-posta Kodu</button>
+        </div>
+
+        <form id="forgotRecoveryForm" class="auth-form">
+          <label>
+            <span>Kullanıcı Adı</span>
+            <input type="text" id="forgotRecUsername" placeholder="Kayıtlı kullanıcı adınız" required />
+          </label>
+          <label>
+            <span>E-posta Adresi</span>
+            <input type="email" id="forgotRecEmail" placeholder="Kayıtlı e-posta adresiniz" required />
+          </label>
+          <label>
+            <span>Kurtarma Kelimesi</span>
+            <input type="text" id="forgotRecAnswer" placeholder="Kayıt olurken belirlediğiniz kelime" required />
+          </label>
+          <label>
+            <span>Yeni Şifre (En az 6 karakter)</span>
+            <input type="password" id="forgotRecNewPass" placeholder="Yeni şifreniz" required />
+          </label>
+          <button type="submit" class="btn btn-primary auth-submit">Şifremi Sıfırla</button>
+        </form>
+
+        <form id="forgotEmailForm" class="auth-form hidden">
+          <label>
+            <span>Kullanıcı Adı veya E-posta</span>
+            <div style="display:flex;gap:6px;">
+              <input type="text" id="forgotEmailIdent" placeholder="ornek@mail.com" required style="flex:1;" />
+              <button type="button" id="btnSendResetCode" class="btn btn-secondary btn-sm">Kod Gönder</button>
+            </div>
+          </label>
+          <label>
+            <span>6 Haneli Doğrulama Kodu</span>
+            <input type="text" id="forgotEmailCode" placeholder="E-postanıza gelen 6 haneli kod" required />
+          </label>
+          <label>
+            <span>Yeni Şifre (En az 6 karakter)</span>
+            <input type="password" id="forgotEmailNewPass" placeholder="Yeni şifreniz" required />
+          </label>
+          <button type="submit" class="btn btn-primary auth-submit">Kodu Doğrula ve Sıfırla</button>
+        </form>
+
+        <button type="button" id="btnBackToLogin" class="auth-link-btn">← Giriş Ekranına Dön</button>
+      </div>
 
       <div class="muted small" style="margin-top:16px;text-align:center;line-height:1.45;">
         Bu uygulama gerçek parayla bahis oynatmaz; yalnızca halka açık TJK istatistiklerini analiz eden bir spor simülasyon aracıdır (+18).<br />
@@ -287,6 +342,9 @@
               </label>
               <label>Yarış Notlarım / Stratejim (Bio)
                 <textarea id="profBio" rows="3" placeholder="Kendi yarış stratejiniz veya genel notlarınız..."></textarea>
+              </label>
+              <label>Şifre Kurtarma Kelimesi <span class="muted">(İsteğe bağlı güncelleme)</span>
+                <input type="text" id="profRecoveryAnswer" placeholder="Değiştirmek için yeni kurtarma kelimesi yazın" />
               </label>
               <button type="button" id="btnSaveProfileInfo" class="btn btn-primary btn-sm">Bilgileri Güncelle</button>
             </div>

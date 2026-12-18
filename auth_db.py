@@ -47,10 +47,21 @@ def init_db() -> None:
                 email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 display_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
+                recovery_hash TEXT DEFAULT '',
                 bio TEXT DEFAULT '',
                 weights_json TEXT NOT NULL,
                 risk_pref TEXT DEFAULT 'dengeli',
                 created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS password_resets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                used INTEGER DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
 
             CREATE TABLE IF NOT EXISTS sessions (
@@ -89,6 +100,18 @@ def init_db() -> None:
             );
             """
         )
+        # Safe migration for existing databases
+        cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "recovery_hash" not in cols:
+            conn.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT DEFAULT ''")
+
+
+def _normalize_recovery(ans: str) -> str:
+    return (ans or "").strip().lower()
+
+
+def smtp_configured() -> bool:
+    return bool(os.environ.get("SMTP_HOST") and os.environ.get("SMTP_USER") and os.environ.get("SMTP_PASS"))
 
 
 def _hash_password(password: str, salt: Optional[str] = None) -> str:
@@ -115,6 +138,7 @@ def _format_user(row: sqlite3.Row) -> Dict[str, Any]:
         weights = json.loads(row["weights_json"])
     except Exception:
         weights = dict(DEFAULT_WEIGHTS)
+    rec_hash = row["recovery_hash"] if "recovery_hash" in row.keys() else ""
     return {
         "id": row["id"],
         "username": row["username"],
@@ -123,6 +147,7 @@ def _format_user(row: sqlite3.Row) -> Dict[str, Any]:
         "bio": row["bio"] or "",
         "weights": weights,
         "risk_pref": row["risk_pref"] or "dengeli",
+        "has_recovery": bool(rec_hash),
         "created_at": row["created_at"],
     }
 
@@ -138,10 +163,17 @@ def create_session(conn: sqlite3.Connection, user_id: int) -> str:
     return token
 
 
-def register_user(username: str, email: str, password: str, display_name: str = "") -> Dict[str, Any]:
+def register_user(
+    username: str,
+    email: str,
+    password: str,
+    display_name: str = "",
+    recovery_answer: str = "",
+) -> Dict[str, Any]:
     username = (username or "").strip()
     email = (email or "").strip().lower()
     display_name = (display_name or "").strip() or username
+    rec_norm = _normalize_recovery(recovery_answer)
 
     if len(username) < 3:
         raise ValueError("Kullanıcı adı en az 3 karakter olmalıdır.")
@@ -149,8 +181,11 @@ def register_user(username: str, email: str, password: str, display_name: str = 
         raise ValueError("Geçerli bir e-posta adresi girin.")
     if len(password or "") < 6:
         raise ValueError("Şifre en az 6 karakter olmalıdır.")
+    if len(rec_norm) < 2:
+        raise ValueError("Şifre kurtarma kelimesi en az 2 karakter olmalıdır.")
 
     pw_hash = _hash_password(password)
+    rec_hash = _hash_password(rec_norm)
     now = _now_iso()
     weights_str = json.dumps(DEFAULT_WEIGHTS)
 
@@ -164,10 +199,10 @@ def register_user(username: str, email: str, password: str, display_name: str = 
 
         cur = conn.execute(
             """
-            INSERT INTO users (username, email, display_name, password_hash, bio, weights_json, risk_pref, created_at)
-            VALUES (?, ?, ?, ?, '', ?, 'dengeli', ?)
+            INSERT INTO users (username, email, display_name, password_hash, recovery_hash, bio, weights_json, risk_pref, created_at)
+            VALUES (?, ?, ?, ?, ?, '', ?, 'dengeli', ?)
             """,
-            (username, email, display_name, pw_hash, weights_str, now),
+            (username, email, display_name, pw_hash, rec_hash, weights_str, now),
         )
         user_id = int(cur.lastrowid)
         token = create_session(conn, user_id)
@@ -221,6 +256,7 @@ def update_profile(
     bio: Optional[str] = None,
     weights: Optional[Dict[str, Any]] = None,
     risk_pref: Optional[str] = None,
+    recovery_answer: Optional[str] = None,
 ) -> Dict[str, Any]:
     with _get_conn() as conn:
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -231,13 +267,135 @@ def update_profile(
         new_bio = bio.strip() if bio is not None else (row["bio"] or "")
         new_weights = json.dumps(weights, ensure_ascii=False) if weights is not None else row["weights_json"]
         new_risk = risk_pref if risk_pref in ("ekonomik", "dengeli", "genis") else row["risk_pref"]
+        new_rec_hash = row["recovery_hash"] if "recovery_hash" in row.keys() else ""
+        if recovery_answer is not None and recovery_answer.strip():
+            rec_norm = _normalize_recovery(recovery_answer)
+            if len(rec_norm) < 2:
+                raise ValueError("Kurtarma kelimesi en az 2 karakter olmalıdır.")
+            new_rec_hash = _hash_password(rec_norm)
 
         conn.execute(
-            "UPDATE users SET display_name = ?, bio = ?, weights_json = ?, risk_pref = ? WHERE id = ?",
-            (new_name, new_bio, new_weights, new_risk, user_id),
+            "UPDATE users SET display_name = ?, bio = ?, weights_json = ?, risk_pref = ?, recovery_hash = ? WHERE id = ?",
+            (new_name, new_bio, new_weights, new_risk, new_rec_hash, user_id),
         )
         updated = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return _format_user(updated)
+
+
+def reset_password_with_recovery(username: str, email: str, recovery_answer: str, new_password: str) -> None:
+    uname = (username or "").strip()
+    em = (email or "").strip().lower()
+    rec_norm = _normalize_recovery(recovery_answer)
+    if not uname or not em or not rec_norm:
+        raise ValueError("Kullanıcı adı, e-posta ve kurtarma kelimesi gereklidir.")
+    if len(new_password or "") < 6:
+        raise ValueError("Yeni şifre en az 6 karakter olmalıdır.")
+
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, recovery_hash FROM users WHERE username = ? AND email = ?",
+            (uname, em),
+        ).fetchone()
+        if not row:
+            raise ValueError("Girilen kullanıcı adı ve e-posta ile eşleşen hesap bulunamadı.")
+        stored_rec = row["recovery_hash"] or ""
+        if not stored_rec:
+            raise ValueError("Bu hesapta kurtarma kelimesi tanımlı değil. E-posta kodu veya yeni hesap kullanın.")
+        if not _verify_password(rec_norm, stored_rec):
+            raise ValueError("Kurtarma kelimesi hatalı.")
+
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (_hash_password(new_password), row["id"]))
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (row["id"],))
+
+
+def _send_reset_email(to_email: str, code: str) -> None:
+    import smtplib
+    from email.message import EmailMessage
+
+    host = os.environ.get("SMTP_HOST", "")
+    port = int(os.environ.get("SMTP_PORT", "587"))
+    user = os.environ.get("SMTP_USER", "")
+    pwd = os.environ.get("SMTP_PASS", "")
+    sender = os.environ.get("SMTP_FROM", user)
+
+    msg = EmailMessage()
+    msg["Subject"] = "GanyanAI — Şifre Sıfırlama Kodunuz"
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(
+        f"Merhaba,\n\nGanyanAI şifre sıfırlama doğrulama kodunuz: {code}\n\n"
+        "Bu kod 15 dakika boyunca geçerlidir. Eğer bu talebi siz oluşturmadıysanız bu e-postayı dikkate almayın."
+    )
+
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15) as server:
+            server.login(user, pwd)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            server.starttls()
+            server.login(user, pwd)
+            server.send_message(msg)
+
+
+def request_email_reset_code(identifier: str) -> None:
+    if not smtp_configured():
+        raise ValueError("E-posta gönderim servisi henüz yapılandırılmamış. Lütfen 'Kurtarma Kelimesi ile Sıfırla' seçeneğini kullanın.")
+    ident = (identifier or "").strip()
+    if not ident:
+        raise ValueError("Kullanıcı adı veya e-posta girin.")
+
+    with _get_conn() as conn:
+        row = conn.execute(
+            "SELECT id, email FROM users WHERE username = ? OR email = ?",
+            (ident, ident.lower()),
+        ).fetchone()
+        if not row:
+            # Avoid leaking whether an email exists; simply return silently
+            return
+
+        code = f"{secrets.randbelow(900000) + 100000}"
+        now = datetime.datetime.now(datetime.timezone.utc)
+        expires = (now + datetime.timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        conn.execute("UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0", (row["id"],))
+        conn.execute(
+            "INSERT INTO password_resets (user_id, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?)",
+            (row["id"], _hash_password(code), expires, now.strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        _send_reset_email(row["email"], code)
+
+
+def confirm_email_reset_code(identifier: str, code: str, new_password: str) -> None:
+    ident = (identifier or "").strip()
+    code_clean = (code or "").strip()
+    if not ident or not code_clean:
+        raise ValueError("E-posta/kullanıcı adı ve 6 haneli doğrulama kodu gereklidir.")
+    if len(new_password or "") < 6:
+        raise ValueError("Yeni şifre en az 6 karakter olmalıdır.")
+
+    now = _now_iso()
+    with _get_conn() as conn:
+        user_row = conn.execute(
+            "SELECT id FROM users WHERE username = ? OR email = ?",
+            (ident, ident.lower()),
+        ).fetchone()
+        if not user_row:
+            raise ValueError("Doğrulama kodu geçersiz veya süresi dolmuş.")
+
+        reset_row = conn.execute(
+            """
+            SELECT id, code_hash FROM password_resets
+            WHERE user_id = ? AND used = 0 AND expires_at > ?
+            ORDER BY id DESC LIMIT 1
+            """,
+            (user_row["id"], now),
+        ).fetchone()
+        if not reset_row or not _verify_password(code_clean, reset_row["code_hash"]):
+            raise ValueError("Doğrulama kodu hatalı veya süresi dolmuş.")
+
+        conn.execute("UPDATE password_resets SET used = 1 WHERE id = ?", (reset_row["id"],))
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (_hash_password(new_password), user_row["id"]))
+        conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_row["id"],))
 
 
 def change_password(user_id: int, old_password: str, new_password: str) -> None:

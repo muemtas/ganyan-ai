@@ -82,6 +82,21 @@ function showStatus(msg, isError = false) {
 
 function showAuthError(msg) {
   const box = $("authErrorBox");
+  const okBox = $("authSuccessBox");
+  if (okBox && msg) okBox.classList.add("hidden");
+  if (!msg) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+
+function showAuthSuccess(msg) {
+  const box = $("authSuccessBox");
+  const errBox = $("authErrorBox");
+  if (errBox && msg) errBox.classList.add("hidden");
   if (!msg) {
     box.classList.add("hidden");
     box.textContent = "";
@@ -725,26 +740,128 @@ function renderProfileModalContent() {
 }
 
 function bindEvents() {
-  // Auth Tabs
-  $("tabLoginBtn").onclick = () => {
-    $("tabLoginBtn").classList.add("active");
-    $("tabRegisterBtn").classList.remove("active");
-    $("loginForm").classList.remove("hidden");
-    $("registerForm").classList.add("hidden");
+  // Auth Tabs & Forgot Password Navigation
+  function showAuthView(view) {
     showAuthError("");
+    showAuthSuccess("");
+    $("loginForm").classList.toggle("hidden", view !== "login");
+    $("registerForm").classList.toggle("hidden", view !== "register");
+    $("forgotSection").classList.toggle("hidden", view !== "forgot");
+    $("tabLoginBtn").classList.toggle("active", view === "login");
+    $("tabRegisterBtn").classList.toggle("active", view === "register");
+  }
+
+  $("tabLoginBtn").onclick = () => showAuthView("login");
+  $("tabRegisterBtn").onclick = () => showAuthView("register");
+  $("btnOpenForgot").onclick = () => showAuthView("forgot");
+  $("btnBackToLogin").onclick = () => showAuthView("login");
+
+  $("forgotModeRecoveryBtn").onclick = () => {
+    $("forgotModeRecoveryBtn").classList.add("active");
+    $("forgotModeEmailBtn").classList.remove("active");
+    $("forgotRecoveryForm").classList.remove("hidden");
+    $("forgotEmailForm").classList.add("hidden");
+    showAuthError("");
+    showAuthSuccess("");
   };
-  $("tabRegisterBtn").onclick = () => {
-    $("tabRegisterBtn").classList.add("active");
-    $("tabLoginBtn").classList.remove("active");
-    $("registerForm").classList.remove("hidden");
-    $("loginForm").classList.add("hidden");
+
+  $("forgotModeEmailBtn").onclick = () => {
+    $("forgotModeEmailBtn").classList.add("active");
+    $("forgotModeRecoveryBtn").classList.remove("active");
+    $("forgotEmailForm").classList.remove("hidden");
+    $("forgotRecoveryForm").classList.add("hidden");
     showAuthError("");
+    showAuthSuccess("");
+  };
+
+  // Forgot Password: Recovery Keyword Submit
+  $("forgotRecoveryForm").onsubmit = async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    showAuthSuccess("");
+    const username = $("forgotRecUsername").value.trim();
+    const email = $("forgotRecEmail").value.trim();
+    const recovery_answer = $("forgotRecAnswer").value.trim();
+    const new_password = $("forgotRecNewPass").value;
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/forgot/recovery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, email, recovery_answer, new_password }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showAuthError(data.error || "Şifre sıfırlanamadı.");
+        return;
+      }
+      $("forgotRecoveryForm").reset();
+      showAuthView("login");
+      $("loginIdentifier").value = username;
+      showAuthSuccess(data.message || "Şifreniz sıfırlandı! Yeni şifrenizle giriş yapabilirsiniz.");
+    } catch (err) {
+      showAuthError("Sunucu bağlantı hatası.");
+    }
+  };
+
+  // Forgot Password: Send Email Code
+  $("btnSendResetCode").onclick = async () => {
+    showAuthError("");
+    showAuthSuccess("");
+    const identifier = $("forgotEmailIdent").value.trim();
+    if (!identifier) {
+      showAuthError("Lütfen e-posta adresinizi veya kullanıcı adınızı girin.");
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/forgot/email-request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showAuthError(data.error || "Kod gönderilemedi.");
+        return;
+      }
+      showAuthSuccess(data.message || "Doğrulama kodu e-postanıza gönderildi.");
+    } catch (err) {
+      showAuthError("Sunucu bağlantı hatası.");
+    }
+  };
+
+  // Forgot Password: Confirm Email Code
+  $("forgotEmailForm").onsubmit = async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    showAuthSuccess("");
+    const identifier = $("forgotEmailIdent").value.trim();
+    const code = $("forgotEmailCode").value.trim();
+    const new_password = $("forgotEmailNewPass").value;
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/forgot/email-confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, code, new_password }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showAuthError(data.error || "Kod doğrulanamadı.");
+        return;
+      }
+      $("forgotEmailForm").reset();
+      showAuthView("login");
+      $("loginIdentifier").value = identifier;
+      showAuthSuccess(data.message || "Şifreniz sıfırlandı! Yeni şifrenizle giriş yapabilirsiniz.");
+    } catch (err) {
+      showAuthError("Sunucu bağlantı hatası.");
+    }
   };
 
   // Login Submit
   $("loginForm").onsubmit = async (e) => {
     e.preventDefault();
     showAuthError("");
+    showAuthSuccess("");
     const identifier = $("loginIdentifier").value.trim();
     const password = $("loginPassword").value;
     try {
@@ -769,15 +886,17 @@ function bindEvents() {
   $("registerForm").onsubmit = async (e) => {
     e.preventDefault();
     showAuthError("");
+    showAuthSuccess("");
     const display_name = $("regDisplayName").value.trim();
     const username = $("regUsername").value.trim();
     const email = $("regEmail").value.trim();
     const password = $("regPassword").value;
+    const recovery_answer = $("regRecoveryAnswer").value.trim();
     try {
       const res = await fetch(`${API_BASE}/api/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ display_name, username, email, password }),
+        body: JSON.stringify({ display_name, username, email, password, recovery_answer }),
       });
       const data = await res.json();
       if (!data.ok) {
@@ -876,18 +995,24 @@ function bindEvents() {
 
   // Update profile info
   $("btnSaveProfileInfo").onclick = async () => {
+    const recoveryVal = $("profRecoveryAnswer") ? $("profRecoveryAnswer").value.trim() : "";
+    const payload = {
+      display_name: $("profDisplayName").value.trim(),
+      risk_pref: $("profRiskPref").value,
+      bio: $("profBio").value.trim(),
+    };
+    if (recoveryVal) {
+      payload.recovery_answer = recoveryVal;
+    }
     try {
       const res = await apiFetch("/api/profile/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          display_name: $("profDisplayName").value.trim(),
-          risk_pref: $("profRiskPref").value,
-          bio: $("profBio").value.trim(),
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         state.user = res.user;
+        if ($("profRecoveryAnswer")) $("profRecoveryAnswer").value = "";
         updateUserNavUI();
         showStatus("Profil bilgileriniz güncellendi.");
       } else {

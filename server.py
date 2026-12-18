@@ -94,6 +94,14 @@ class RacingHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
 
+        if path == "/api/auth/reset-methods":
+            self._send_json({
+                "ok": True,
+                "email_enabled": auth_db.smtp_configured(),
+                "recovery_enabled": True,
+            })
+            return
+
         if path == "/api/auth/me":
             user = auth_db.get_user_by_token(self._get_token())
             if not user:
@@ -192,6 +200,7 @@ class RacingHandler(BaseHTTPRequestHandler):
                     email=body.get("email", ""),
                     password=body.get("password", ""),
                     display_name=body.get("display_name", ""),
+                    recovery_answer=body.get("recovery_answer", ""),
                 )
                 self._send_json({
                     "ok": True,
@@ -222,6 +231,41 @@ class RacingHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": False, "error": str(exc)}, status=400)
             return
 
+        if path == "/api/auth/forgot/recovery":
+            try:
+                auth_db.reset_password_with_recovery(
+                    username=body.get("username", ""),
+                    email=body.get("email", ""),
+                    recovery_answer=body.get("recovery_answer", ""),
+                    new_password=body.get("new_password", ""),
+                )
+                self._send_json({"ok": True, "message": "Şifreniz başarıyla sıfırlandı. Yeni şifrenizle giriş yapabilirsiniz."})
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
+        if path == "/api/auth/forgot/email-request":
+            try:
+                auth_db.request_email_reset_code(identifier=body.get("identifier", ""))
+                self._send_json({"ok": True, "message": "Kayıtlı e-posta adresinize 6 haneli sıfırlama kodu gönderildi."})
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            except Exception as exc:
+                self._send_json({"ok": False, "error": f"E-posta gönderilemedi: {exc}"}, status=500)
+            return
+
+        if path == "/api/auth/forgot/email-confirm":
+            try:
+                auth_db.confirm_email_reset_code(
+                    identifier=body.get("identifier", ""),
+                    code=body.get("code", ""),
+                    new_password=body.get("new_password", ""),
+                )
+                self._send_json({"ok": True, "message": "Şifreniz başarıyla sıfırlandı. Yeni şifrenizle giriş yapabilirsiniz."})
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, status=400)
+            return
+
         if path == "/api/auth/logout":
             auth_db.logout_token(self._get_token())
             self._send_json({"ok": True})
@@ -240,6 +284,7 @@ class RacingHandler(BaseHTTPRequestHandler):
                     bio=body.get("bio"),
                     weights=body.get("weights"),
                     risk_pref=body.get("risk_pref"),
+                    recovery_answer=body.get("recovery_answer"),
                 )
                 self._send_json({"ok": True, "user": updated})
             except ValueError as exc:

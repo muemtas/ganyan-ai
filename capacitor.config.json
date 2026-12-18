@@ -1,0 +1,17 @@
+{
+  "appId": "com.ganyanai.tjk",
+  "appName": "GanyanAI",
+  "webDir": "static",
+  "bundledWebRuntime": false,
+  "server": {
+    "iosScheme": "capacitor",
+    "allowNavigation": [
+      "tjk-tahmin-production.up.railway.app",
+      "*.tjk.org"
+    ]
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#0a120e"
+  }
+}

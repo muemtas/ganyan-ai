@@ -1,0 +1,9 @@
+{
+  "name": "GanyanAI — At Yarışı Tahmin",
+  "short_name": "GanyanAI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0a120e",
+  "theme_color": "#0a120e",
+  "orientation": "portrait"
+}

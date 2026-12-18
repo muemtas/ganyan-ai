@@ -1,0 +1,41 @@
+workflows:
+  ios-app-store:
+    name: GanyanAI iOS App Store Build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic_App_Store_Connect
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ganyanai.tjk
+      vars:
+        BUNDLE_ID: "com.ganyanai.tjk"
+        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_SCHEME: "App"
+      node: 20
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Capacitor iOS Paketlerini Kur
+        script: |
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/ios
+          npx cap add ios || npx cap sync ios
+          npx cap copy ios
+      - name: iOS Sertifika ve Provisioning Ayarla
+        script: |
+          xcode-project use-profiles
+      - name: IPA Derle (Xcode Archive)
+        script: |
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

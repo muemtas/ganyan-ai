@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GanyanAI" />
+  <meta name="theme-color" content="#0a120e" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>GanyanAI — Türkiye At Yarışı Tahmin &amp; Değerlendirme</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Mandatory Authentication Gate -->
+  <section id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-icon">🏇</div>
+        <div>
+          <h1>GanyanAI</h1>
+          <p>Türkiye Günlük At Yarışı Analiz &amp; Tahmin Platformu</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="tabLoginBtn" class="auth-tab active">Giriş Yap</button>
+        <button type="button" id="tabRegisterBtn" class="auth-tab">Kayıt Ol</button>
+      </div>
+
+      <div id="authErrorBox" class="auth-error hidden"></div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form">
+        <label>
+          <span>Kullanıcı Adı veya E-posta</span>
+          <input type="text" id="loginIdentifier" placeholder="kullaniciadi veya ornek@mail.com" required autocomplete="username" />
+        </label>
+        <label>
+          <span>Şifre</span>
+          <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
+        </label>
+        <button type="submit" id="btnLoginSubmit" class="btn btn-primary auth-submit">Giriş Yap</button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="auth-form hidden">
+        <label>
+          <span>Ad Soyad (Görünür İsim)</span>
+          <input type="text" id="regDisplayName" placeholder="Örn: Emre Taşyürek" required />
+        </label>
+        <label>
+          <span>Kullanıcı Adı</span>
+          <input type="text" id="regUsername" placeholder="Örn: emre_tjk" required autocomplete="username" />
+        </label>
+        <label>
+          <span>E-posta Adresi</span>
+          <input type="email" id="regEmail" placeholder="ornek@mail.com" required autocomplete="email" />
+        </label>
+        <label>
+          <span>Şifre (En az 6 karakter)</span>
+          <input type="password" id="regPassword" placeholder="En az 6 karakter" required autocomplete="new-password" />
+        </label>
+        <button type="submit" id="btnRegisterSubmit" class="btn btn-primary auth-submit">Hesap Oluştur ve Başla</button>
+      </form>
+
+      <div class="muted small" style="margin-top:16px;text-align:center;line-height:1.45;">
+        Bu uygulama gerçek parayla bahis oynatmaz; yalnızca halka açık TJK istatistiklerini analiz eden bir spor simülasyon aracıdır (+18).<br />
+        <a href="/privacy.html" target="_blank" style="color:var(--emerald);">Gizlilik Politikası ve Kullanım Koşulları</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Authenticated Application -->
+  <div id="appContainer" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">🏇</div>
+        <div>
+          <h1>GanyanAI</h1>
+          <p>Türkiye Günlük At Yarışı Değerlendirme &amp; İstatistiksel Tahmin</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="control-group">
+          <label for="dateInput">Tarih</label>
+          <input type="date" id="dateInput" />
+        </div>
+        <div class="control-group">
+          <label for="citySelect">Hipodrom</label>
+          <select id="citySelect">
+            <option value="">Yükleniyor...</option>
+          </select>
+        </div>
+        <button id="btnFetchLive" class="btn btn-primary">Canlı TJK Çek</button>
+        <button id="btnLoadSample" class="btn btn-secondary">Örnek Veri</button>
+        <button id="btnOpenImport" class="btn btn-outline">CSV / JSON</button>
+        <button id="btnOpenProfile" class="btn btn-user">
+          👤 <span id="navUserName">Profilim</span>
+          <span id="navBadgeCount" class="user-badge">0</span>
+        </button>
+        <button id="btnLogout" class="btn btn-outline btn-sm" title="Çıkış Yap">Çıkış</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="status-banner hidden"></div>
+
+    <section id="programMeta" class="program-meta hidden">
+      <div class="meta-left">
+        <span id="metaSource" class="badge badge-live">TJK Canlı</span>
+        <strong id="metaCity">-</strong>
+        <span id="metaDate" class="muted">-</span>
+      </div>
+      <div id="metaWeather" class="meta-weather">-</div>
+    </section>
+
+    <main class="layout">
+      <section class="main-col">
+        <div id="raceTabs" class="race-tabs"></div>
+
+        <div id="emptyState" class="empty-state">
+          <div class="empty-icon">🏁</div>
+          <h2>Günlük Yarış Programı Bekleniyor</h2>
+          <p>Yukarıdan tarih ve hipodrom seçip <strong>Canlı TJK Çek</strong> butonuna tıklayın veya <strong>Örnek Veri</strong> ile hemen test edin.</p>
+        </div>
+
+        <div id="raceContent" class="hidden">
+          <div class="race-header-card">
+            <div>
+              <div class="race-title-row">
+                <h2 id="raceTitle">1. Koşu</h2>
+                <span id="raceSurfaceBadge" class="surface-badge">Çim</span>
+                <span id="raceDistanceBadge" class="dist-badge">1600m</span>
+                <span id="raceTimeBadge" class="time-badge">14:00</span>
+              </div>
+              <p id="raceSummary" class="race-summary">-</p>
+            </div>
+            <div class="confidence-box">
+              <span class="conf-label">Model Güveni</span>
+              <strong id="raceConfidence">%0</strong>
+            </div>
+          </div>
+
+          <div id="podiumGrid" class="podium-grid"></div>
+
+          <div class="table-card">
+            <div class="table-toolbar">
+              <h3>Koşu Analiz Tablosu</h3>
+              <div class="toolbar-actions">
+                <button id="btnDeepAnalyze" class="btn btn-sm btn-secondary">🔍 Derin Analiz (Jokey &amp; Pist Geçmişi)</button>
+                <button id="btnAddHorse" class="btn btn-sm btn-outline">+ Manuel At Ekle</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="horsesTable">
+                <thead>
+                  <tr>
+                    <th>Sıra</th>
+                    <th>No</th>
+                    <th>At / Yaş / Orijin</th>
+                    <th>Jokey</th>
+                    <th>Kilo</th>
+                    <th>HP</th>
+                    <th>Son 6</th>
+                    <th>KGS</th>
+                    <th>En İyi D.</th>
+                    <th>AGF / Gny</th>
+                    <th>Skor</th>
+                    <th>Olasılık</th>
+                    <th>Etiket</th>
+                    <th>Medya &amp; Takip</th>
+                    <th>Durum</th>
+                  </tr>
+                </thead>
+                <tbody id="horsesBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="detailDrawer" class="detail-drawer hidden">
+            <div class="drawer-header">
+              <h3 id="drawerHorseName">At Detayı</h3>
+              <div class="toolbar-actions">
+                <button id="btnDrawerFav" class="btn btn-sm btn-secondary">⭐ Takibe Al / Not Ekle</button>
+                <button id="btnCloseDrawer" class="btn btn-sm btn-outline">Kapat</button>
+              </div>
+            </div>
+            <div id="drawerBars" class="drawer-bars"></div>
+            <div id="drawerReasons" class="drawer-reasons"></div>
+            <div id="drawerHistory" class="drawer-history"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <div class="side-card">
+          <div class="side-card-header">
+            <h3 id="couponTitle">🎫 Altılı Ganyan Kuponu</h3>
+            <div class="toolbar-actions">
+              <button id="btnSaveCoupon" class="btn btn-sm btn-secondary">💾 Kaydet</button>
+              <button id="btnCopyCoupon" class="btn btn-sm btn-outline">Kopyala</button>
+            </div>
+          </div>
+          <div id="couponTabs" class="coupon-tabs hidden"></div>
+          <div class="risk-pills" id="riskPills">
+            <button class="risk-pill" data-risk="ekonomik">Ekonomik</button>
+            <button class="risk-pill active" data-risk="dengeli">Dengeli</button>
+            <button class="risk-pill" data-risk="genis">Geniş</button>
+          </div>
+          <div id="couponLegs" class="coupon-legs">
+            <p class="muted small">Program yüklendiğinde otomatik kupon oluşturulur.</p>
+          </div>
+          <div class="coupon-footer">
+            <div>
+              <span class="muted small">Kombinasyon</span>
+              <strong id="couponComb">0</strong>
+            </div>
+            <div>
+              <span class="muted small">Tahmini Tutar</span>
+              <strong id="couponCost">0 ₺</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="side-card">
+          <div class="side-card-header">
+            <h3>⚖️ Tahmin Ağırlıkları</h3>
+            <div class="toolbar-actions">
+              <button id="btnSaveWeights" class="btn btn-sm btn-secondary">💾 Profilime Kaydet</button>
+              <button id="btnResetWeights" class="btn btn-sm btn-outline">Sıfırla</button>
+            </div>
+          </div>
+          <p class="muted small">Kriter ağırlıklarını değiştirip profilinize varsayılan olarak kaydedebilirsiniz.</p>
+          <div id="weightSliders" class="weight-sliders"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- User Profile Modal -->
+  <div id="profileModal" class="modal hidden">
+    <div class="modal-backdrop" id="profileBackdrop"></div>
+    <div class="modal-dialog profile-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="profileHeaderTitle">👤 Kullanıcı Profili</h3>
+          <span id="profileHeaderSub" class="muted small"></span>
+        </div>
+        <button id="btnCloseProfile" class="btn btn-sm btn-outline">✕</button>
+      </div>
+
+      <div class="profile-tabs">
+        <button type="button" class="profile-tab active" data-ptab="coupons">🎫 Kayıtlı Kuponlarım (<span id="ptabCouponsCount">0</span>)</button>
+        <button type="button" class="profile-tab" data-ptab="favorites">⭐ Takip Ettiğim Atlar (<span id="ptabFavsCount">0</span>)</button>
+        <button type="button" class="profile-tab" data-ptab="settings">⚙️ Profil &amp; Şifre Ayarları</button>
+      </div>
+
+      <div class="modal-body profile-body">
+        <!-- Tab 1: Saved Coupons -->
+        <div id="ptab-coupons" class="ptab-pane">
+          <div id="savedCouponsList" class="saved-list"></div>
+        </div>
+
+        <!-- Tab 2: Favorite Horses -->
+        <div id="ptab-favorites" class="ptab-pane hidden">
+          <div class="fav-add-bar">
+            <input type="text" id="favHorseNameInput" placeholder="At ismi (Örn: ERSANŞAH)" />
+            <input type="text" id="favHorseNoteInput" placeholder="Kişisel notunuz (Örn: Uzun sentetikte banko)" />
+            <button type="button" id="btnAddFavManual" class="btn btn-sm btn-primary">+ Ekle</button>
+          </div>
+          <div id="favoriteHorsesList" class="saved-list"></div>
+        </div>
+
+        <!-- Tab 3: Profile & Password Settings -->
+        <div id="ptab-settings" class="ptab-pane hidden">
+          <div class="settings-grid">
+            <div class="settings-box">
+              <h4>Kişisel Bilgiler &amp; Tercihler</h4>
+              <label>Ad Soyad <input type="text" id="profDisplayName" /></label>
+              <label>Varsayılan Kupon Stratejisi
+                <select id="profRiskPref">
+                  <option value="ekonomik">Ekonomik</option>
+                  <option value="dengeli">Dengeli</option>
+                  <option value="genis">Geniş</option>
+                </select>
+              </label>
+              <label>Yarış Notlarım / Stratejim (Bio)
+                <textarea id="profBio" rows="3" placeholder="Kendi yarış stratejiniz veya genel notlarınız..."></textarea>
+              </label>
+              <button type="button" id="btnSaveProfileInfo" class="btn btn-primary btn-sm">Bilgileri Güncelle</button>
+            </div>
+
+            <div class="settings-box">
+              <h4>Şifre Değiştir</h4>
+              <label>Mevcut Şifre <input type="password" id="profOldPassword" /></label>
+              <label>Yeni Şifre (En az 6 karakter) <input type="password" id="profNewPassword" /></label>
+              <button type="button" id="btnChangePassword" class="btn btn-secondary btn-sm">Şifreyi Değiştir</button>
+
+              <hr style="border:none;border-top:1px solid var(--border);margin:10px 0 4px;" />
+              <h4 style="color:var(--danger);">⚠️ Hesabımı Kalıcı Olarak Sil</h4>
+              <p class="muted small" style="margin:0;">Hesabınız, kayıtlı kuponlarınız ve takip listeniz kalıcı olarak silinir.</p>
+              <label>Onay İçin Şifreniz <input type="password" id="profDeletePassword" placeholder="Şifrenizi girin" /></label>
+              <button type="button" id="btnDeleteAccount" class="btn btn-outline btn-sm" style="border-color:var(--danger);color:#fecaca;">Hesabımı Kalıcı Olarak Sil</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Favorite Horse Note Modal -->
+  <div id="favNoteModal" class="modal hidden">
+    <div class="modal-backdrop" id="favNoteBackdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="favNoteTitle">⭐ Atı Takibe Al &amp; Not Ekle</h3>
+        <button id="btnCloseFavNote" class="btn btn-sm btn-outline">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="favNoteHorseInfo" class="muted small"></p>
+        <textarea id="favNoteTextarea" rows="3" placeholder="Bu at hakkında özel notunuz (Örn: Ağır çimde çok etkili, aprantisiz koştuğunda dikkat)..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btnConfirmFavNote" class="btn btn-primary">⭐ Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CSV/JSON Import Modal -->
+  <div id="importModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>CSV veya JSON Yarış Verisi İçe Aktar</h3>
+        <button id="btnCloseImport" class="btn btn-sm btn-outline">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small">TJK CSV bültenini veya kendi hazırladığınız CSV/JSON dosyasını yükleyebilir ya da aşağıya yapıştırabilirsiniz.</p>
+        <input type="file" id="importFile" accept=".csv,.json,.txt" />
+        <textarea id="importText" rows="8" placeholder="Koşu;Saat;Mesafe;Pist;N;At İsmi;Sıklet;Jokey;HP;Son 6 Y.;KGS;En İyi D.;Gny;AGF&#10;1;14:00;1600;Çim;1;ÖRNEK AT;58;H.KARATAŞ;75;1 2 1 3;15;1.35.50;2,10;%35(1)"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btnConfirmImport" class="btn btn-primary">İçe Aktar ve Analiz Et</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Horse Modal -->
+  <div id="addHorseModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>Koşuya Manuel At Ekle</h3>
+        <button id="btnCloseAddHorse" class="btn btn-sm btn-outline">✕</button>
+      </div>
+      <div class="modal-body form-grid">
+        <label>At İsmi <input type="text" id="newHorseName" placeholder="Örn: YILDIZ TAY" /></label>
+        <label>Jokey <input type="text" id="newHorseJockey" placeholder="Örn: H.KARATAŞ" /></label>
+        <label>Kilo (kg) <input type="number" id="newHorseWeight" value="56" step="0.5" /></label>
+        <label>Handikap (HP) <input type="number" id="newHorseHp" value="65" /></label>
+        <label>Son 6 Yarış <input type="text" id="newHorseLast6" placeholder="Örn: 3 2 1 4 2" /></label>
+        <label>KGS (Gün) <input type="number" id="newHorseKgs" value="18" /></label>
+        <label>En İyi Derece <input type="text" id="newHorseTime" placeholder="Örn: 1.36.20" /></label>
+        <label>AGF % <input type="number" id="newHorseAgf" value="10" step="1" /></label>
+      </div>
+      <div class="modal-footer">
+        <button id="btnConfirmAddHorse" class="btn btn-primary">Ekle ve Yeniden Hesapla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Finish Lightbox Modal -->
+  <div id="photoModal" class="modal hidden">
+    <div class="modal-backdrop" id="photoBackdrop"></div>
+    <div class="modal-dialog photo-dialog">
+      <div class="modal-header">
+        <h3 id="photoModalTitle">📸 TJK Foto Finiş</h3>
+        <button id="btnClosePhoto" class="btn btn-sm btn-outline">✕</button>
+      </div>
+      <div class="modal-body photo-body">
+        <img id="photoModalImg" src="" alt="Foto Finiş" />
+      </div>
+      <div class="modal-footer">
+        <a id="photoModalLink" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">Tam Boyut Aç ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

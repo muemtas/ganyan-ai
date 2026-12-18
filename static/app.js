@@ -53,7 +53,7 @@ const IS_CAPACITOR_NATIVE =
   window.location.protocol === "capacitor:" ||
   Boolean(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 
-const API_BASE = IS_CAPACITOR_NATIVE ? "https://tjk-tahmin-production.up.railway.app" : "";
+const API_BASE = IS_CAPACITOR_NATIVE ? "https://ganyan-ai.onrender.com" : "";
 
 async function apiFetch(url, options = {}) {
   const headers = { ...(options.headers || {}) };

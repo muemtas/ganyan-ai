@@ -9,8 +9,8 @@ Apple'ın uygulamayı reddetmemesi için gerekli tüm teknik ve yasal şartlar u
 1. **Hesap Silme (Apple Guideline 5.1.1v):** Kullanıcı kaydı olan her uygulamada zorunludur. `Profilim → Profil & Şifre Ayarları → Hesabımı Kalıcı Olarak Sil` bölümüne eklendi.
 2. **Bahis Değil, İstatistik/Simülasyon Uyarısı (Apple Guideline 5.3):** Uygulamanın gerçek parayla bahis oynatmadığı, yalnızca halka açık TJK istatistiklerini analiz eden bir karar destek aracı olduğu giriş ekranına ve gizlilik politikasına eklendi.
 3. **Gizlilik Politikası URL'si:** App Store Connect formunda sorulacak olan **Privacy Policy URL** alanına doğrudan şu canlı adresinizi yazabilirsiniz:
-   `https://tjk-tahmin-production.up.railway.app/privacy.html`
-4. **Capacitor Native Bağlantısı:** Uygulama iOS paketi (`capacitor://`) içinde çalışırken tüm API isteklerini otomatik olarak `https://tjk-tahmin-production.up.railway.app` sunucunuza yönlendirir.
+   `https://ganyan-ai.onrender.com/privacy.html`
+4. **Capacitor Native Bağlantısı:** Uygulama iOS paketi (`capacitor://`) içinde çalışırken tüm API isteklerini otomatik olarak `https://ganyan-ai.onrender.com` sunucunuza yönlendirir.
 
 ---
 

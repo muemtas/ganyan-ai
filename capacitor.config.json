@@ -6,7 +6,7 @@
   "server": {
     "iosScheme": "capacitor",
     "allowNavigation": [
-      "tjk-tahmin-production.up.railway.app",
+      "ganyan-ai.onrender.com",
       "*.tjk.org"
     ]
   },
